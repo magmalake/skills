@@ -3,7 +3,9 @@
 The main `mojo-syntax` skill makes code compile; these rules make it pass
 review. Before submitting or reviewing Mojo, scan the diff for every WRONG
 pattern below. The first five sections are the ones reviewers flag most
-often in agent-written code.
+often in agent-written code. These rules add to the
+[Mojo style guide](https://github.com/modular/modular/blob/main/Mojo/docs/contributing/stdlib/stdlib-code-style.md);
+apply both.
 
 ## 1. Use existing helpers; never open-code them
 
@@ -346,7 +348,9 @@ match x:
     case (0, var x) | (var x, 1):# or-pattern: same names bound on every
     case .Some(0):               #   alternative (payload-less cases bind none)
     case .Some(ref v):           # ref into a mutable payload writes back
-    case var y:                  # owned copy (mutable); bare name is imm
+    case var y:                  # owned, mutable: an unguarded binding moves
+                                 #   an rvalue subject, else copies; bare name
+                                 #   is imm
     case 0 as n:                 # bind the whole subject after testing it
     case _:                      # wildcard; irrefutable, closes the match
 ```
@@ -359,7 +363,7 @@ where the grammar requires it. Compiler-verified matrix:
 | Arm                                   | Compares alone? | Notes |
 |---------------------------------------|-----------------|-------|
 | `case 1:` / `case "a":` / `case True:` | yes | `== 1:` **warns "redundant"** |
-| `case -1:` (negative literal)          | no — error      | write `case == -1:` |
+| `case -1:` / `case -0.5:` (negative literal) | yes | `== -1:` **warns "redundant"** |
 | `case {1, 2}:` (initializer list)      | no — error      | name the subject fields, such as `case {x=1, y=2}:` |
 | `case .Some(0):` / `case DType.int32:` / `case _Ops.BARRIER.value:` | yes | enum tags and any dotted path compare; no `==` |
 | `case LOAD_DRAM:` (bare name)          | **binds**       | even a comptime alias — silently shadows, later arms warn unreachable; write `case == LOAD_DRAM:` |
@@ -505,7 +509,7 @@ The coverage model (what counts as "covered"):
 payload duplicates and nested open-type literals aren't diagnosed, and
 literal identity is spelling-based (`4` vs `0x4` are different keys).
 
-### `if case` / `__guard case` / `while case` / `or_else`
+### `if case` / `guard case` / `while case` / `or_else`
 
 Unwrap an `Optional` or `OptionalReg` with pattern matching or `or_else`,
 not with `.value()` or `.unsafe_value()`, wherever a pattern can express the
@@ -519,7 +523,7 @@ code. Pick by shape, in order:
   a branch when computing it is expensive or raises.
 - **The empty case leaves the scope** (`return`, `raise`, `continue`,
   `break`, `abort()`) and the rest of the block uses the payload →
-  `__guard case .Some(x) = opt else: <exit>`. The binding stays in scope
+  `guard case .Some(x) = opt else: <exit>`. The binding stays in scope
   after the statement, so the normal path stays at the outer indentation.
   Prefer it over a `match` whose `.None` arm only exits, over
   `if case ... else: <exit>`, and over `if not opt: <exit>` followed by
@@ -530,7 +534,7 @@ code. Pick by shape, in order:
 - **Dispatch on the payload's shape** (multiple cases, or both sides do work
   and continue) → `match opt: case .Some(x): ... case .None: ...`.
 - **Presence guaranteed by construction** (absence is a caller bug) →
-  `__guard case .Some(x) = opt else: abort("<why it can't be empty>")`, so
+  `guard case .Some(x) = opt else: abort("<why it can't be empty>")`, so
   the invariant is named where it's relied on.
 
 ```mojo
@@ -570,7 +574,7 @@ while case .Some(item) = get_next():   # consume while it yields
     process(item)
 ```
 
-For the early-exit shape, `__guard case` keeps the normal path flat:
+For the early-exit shape, `guard case` keeps the normal path flat:
 
 ```mojo
 # WRONG: the rest of the function nests under .Some
@@ -587,7 +591,7 @@ if not ptr:
 return _DLCallable(ptr.unsafe_value())
 
 # CORRECT
-__guard case .Some(loc) = _memmem(haystack, needle) else:
+guard case .Some(loc) = _memmem(haystack, needle) else:
     return -1
 return Int(loc) - Int(self.unsafe_ptr())
 ```
@@ -613,7 +617,7 @@ a larger conditional chain stays readable as
 the guard is `comptime` (`comptime if case .Some(fn) = wrapper:`).
 
 All of these compose with `comptime` — parameters bind as parameters, and
-`comptime __guard case .Some(v) = param else:` keeps `v` bound for the rest
+`comptime guard case .Some(v) = param else:` keeps `v` bound for the rest
 of the block:
 
 ```mojo
@@ -646,7 +650,7 @@ match point:
   subjects take `comptime match`.
 - A `match` on an `Optional` whose `.None` arm only exits,
   `if case ... else: <exit>`, and `if not opt: <exit>` followed by
-  `.value()` all become `__guard case`.
+  `.value()` all become `guard case`.
 - A `.Some(t)` binding whose tuple is unpacked in the body becomes
   `.Some((a, b))`.
 - A bare name in a pattern binds; if a comparison was meant, use `== name`
