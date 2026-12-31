@@ -4,7 +4,7 @@ description: Find Mojo libraries on Mojo Forge, the community package channel, a
 license: Apache-2.0
 metadata:
   author: magmalake
-  version: "0.1"
+  version: "0.2"
 ---
 
 [Mojo Forge](https://forge.mojolang.org) is the community channel for Mojo
@@ -23,7 +23,7 @@ python3 scripts/forge.py search "http client"
 ```text
 floki 0.7.0
     A requests like HTTP client for Mojo, leveraging libcurl under the hood.
-    Mojo 1.3.0 · MIT · 39 stars · used by 1 repos · last commit 2026-12-30
+    Mojo 1.3.0 · MIT · 39 stars · used by 1 repos
     https://mojourney.dev/repos/thatstoasty/floki
 ```
 
@@ -36,8 +36,9 @@ To choose between several:
 - **Mojo version first.** A compiled Mojo package loads only in the compiler
   version that built it, so one behind the project's Mojo doesn't work,
   however good it is.
-- Then the last commit, the license, and who uses it (the repository's page on
-  Mojourney lists them). Most Mojo libraries are young: few stars says little.
+- Then the license, the last commit and who uses it: the repository's page on
+  Mojourney has the last two. Most Mojo libraries are young: few stars says
+  little.
 - **One repository can publish several packages.** Read its README for which
   one you need. When two differ only by `-mojo`, take the one without it: the
   other is an old name.
@@ -101,9 +102,12 @@ Check `lib/mojo` first, and don't add the Forge package of one it has.
 ## Without the script
 
 ```sh
-curl -s "https://mojourney.dev/api/search?q=http+client&forge=1"    # repositories; long, so pick fields with jq
-curl -s https://mojourney.dev/api/repos/thatstoasty/floki | jq .forge_packages
-pixi search floki -c https://forge.mojolang.org                     # versions and dependencies
+# repositories, with the packages each publishes
+curl -s "https://mojourney.dev/api/search?q=http+client&forge=1&limit=5" | jq '.[] | {repo, description, mojo_version, forge_packages}'
+# the last commit
+curl -s https://mojourney.dev/api/repos/thatstoasty/floki | jq '[.commits[].at] | max'
+# versions and dependencies
+pixi search floki -c https://forge.mojolang.org
 ```
 
 ## Common mistakes

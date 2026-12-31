@@ -13,7 +13,6 @@ Python's standard library only; both services are public and need no key.
 """
 
 import argparse
-import concurrent.futures
 import json
 import re
 import sys
@@ -46,26 +45,17 @@ def clean(text, most):
 
 
 def search(args):
-    query = urllib.parse.urlencode({"q": args.query, "forge": 1})
-    hits = fetch(f"{CENSUS}/api/search?{query}")[: args.limit]
+    query = urllib.parse.urlencode({"q": args.query, "forge": 1, "limit": args.limit})
+    hits = fetch(f"{CENSUS}/api/search?{query}")
     if not hits:
         print(f"Nothing on Mojo Forge matches {args.query!r}.")
         print(f"Repositories not on Forge: {CENSUS}/search?" + urllib.parse.urlencode({"q": args.query}))
         return 0
 
-    def detail(hit):
-        try:
-            return fetch(f"{CENSUS}/api/repos/{urllib.parse.quote(hit['repo'])}")
-        except (urllib.error.URLError, TimeoutError, ValueError):
-            return {}
-
-    with concurrent.futures.ThreadPoolExecutor(4) as pool:
-        details = list(pool.map(detail, hits))
-    for hit, more in zip(hits, details):
+    for hit in hits:
         packages = ", ".join(
-            f"{clean(p['name'], 60)} {clean(p['version'], 30)}" for p in more.get("forge_packages") or []
+            f"{clean(p['name'], 60)} {clean(p['version'], 30)}" for p in hit.get("forge_packages") or []
         )
-        last = max((str(c.get("at") or "") for c in more.get("commits") or []), default="")[:10]
         print(f"{packages or '(package name not found: see its page)'}")
         print(f"    {clean(hit.get('description'), 160)}")
         facts = [
@@ -74,8 +64,6 @@ def search(args):
             f"{hit.get('stars', 0)} stars",
             f"used by {len(hit.get('used_by') or [])} repos",
         ]
-        if last:
-            facts.append(f"last commit {last}")
         if hit.get("archived"):
             facts.append("ARCHIVED")
         if hit.get("match") == "meaning":
