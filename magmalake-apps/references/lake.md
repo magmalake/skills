@@ -4,7 +4,7 @@ The tables live in an Iceberg **filesystem catalog**: a warehouse root
 (`MORCA_WAREHOUSE`), and under it `<namespace>/<table>/metadata` and
 `.../data`. morca names a table by its dataset, `namespace.table`. There is
 no REST catalog or Glue, so any reader that can list the bucket can open a
-table. Everything here goes through `morca.tables` (morca 0.30.0), whose
+table. Everything here goes through `morca.tables` (morca 0.57.0), whose
 work runs in the liblake library the morca package ships; the morca skill's
 `references/tables.md` has its whole API.
 
@@ -112,12 +112,11 @@ whole grammar.
 
 ## Gzip input
 
-`deflate-mojo` is raw DEFLATE (RFC 1951) only, and no tin reads gzip's
-framing. Read the RFC 1952 header yourself, inflate the body with
+The `deflate` package, which morca brings, is raw DEFLATE (RFC 1951) only,
+and none of the magmalake libraries reads gzip's framing. Read the RFC 1952 header yourself, inflate the body with
 `inflate_at`, which reports where the stream ended, and skip the 8-byte
 trailer; repeat for concatenated members (GH Archive's files have them).
-It decompressed 690 MB of JSON in 0.8 s on an M-series Mac. `pixi shelf
-add deflate-mojo` if the project doesn't have it yet:
+It decompressed 690 MB of JSON in 0.8 s on an M-series Mac:
 
 ```mojo compile
 from deflate import inflate_at

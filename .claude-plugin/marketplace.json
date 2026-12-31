@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Agent skills for building data pipelines and apps in Mojo on magmalake",
-    "version": "0.5.2"
+    "version": "0.6.0"
   },
   "renames": {
     "skills": "magmalake"
@@ -14,7 +14,7 @@
   "plugins": [
     {
       "name": "magmalake",
-      "description": "All magmalake skills, plus Modular's mojo-syntax and mojoshelf's mojoshelf-consume",
+      "description": "All magmalake skills, plus Modular's mojo-syntax",
       "source": "./",
       "strict": false,
       "skills": [
@@ -24,8 +24,7 @@
         "./magmalake-apps"
       ],
       "dependencies": [
-        "mojo-syntax",
-        "mojoshelf-consume"
+        "mojo-syntax"
       ]
     },
     {
@@ -35,16 +34,6 @@
         "source": "git-subdir",
         "url": "https://github.com/modular/skills.git",
         "path": "mojo-syntax"
-      },
-      "skills": "."
-    },
-    {
-      "name": "mojoshelf-consume",
-      "description": "mojoshelf's skill for finding and adding tins, fetched from github.com/mojoshelf/mojoshelf",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/mojoshelf/mojoshelf.git",
-        "path": "skills/mojoshelf-consume"
       },
       "skills": "."
     }

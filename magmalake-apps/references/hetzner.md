@@ -1,9 +1,12 @@
 # A project on one Hetzner server
 
-The short form of morca's `docs/hetzner.md` (morca 0.30.0). The scripts
+The short form of morca's `docs/hetzner.md` (morca 0.57.0). The scripts
 come from the release asset `morca-hetzner-<version>.tar.gz` (or
 `deploy/hetzner` of a morca checkout) and act on the stack `HETZNER_ENV`
-names; each says which stack it acts on before it does anything.
+names; each says which stack it acts on before it does anything. The tools'
+`<version>` is their own (0.39.4 with morca 0.57.0), not morca's: an image
+says the oldest it needs, and a deploy with older ones stops before it
+changes anything.
 
 ```
 laptop: hcloud + ssh + up.sh / deploy.sh / promote.sh
@@ -56,6 +59,10 @@ folder, and a laptop's own `ADMIN_IP` and ssh key can go in
 | `SECRETS_FILE` | one SOPS file holding every secret, decrypted once per deploy (Touch ID once with age-plugin-se) |
 | `CONFIG_OVERLAY_FILE` | this stack's overlay on `morca.toml` |
 | `DRAIN_SECONDS` | required: how long an old scheduler may drain its runs after a deploy |
+| `HANDOVER_WAIT_SECONDS` | required once a pipeline has a `concurrency` key: how long a run may wait for an older version's run |
+| `HCLOUD_POOL_TOKEN_FILE` | the Hetzner token for worker pools morca grows |
+| `ZSWAP` | percent of memory for compressed swap, with `MORCA_RUN_SWAP_PCT` in `EXTRA_ENV_FILE`; off by default |
+| `TURNSTILE_SITEKEY` | Cloudflare Turnstile before a visitor's data reads; its secret is `secrets/orca/turnstile-secret` |
 | `UI_URL`, `TUNNEL_TOKEN_FILE`, `CLOUDFLARED_IMAGE` | the tunnel |
 | `NTFY_TOPIC_FILE`, `NTFY_URL` | alerts to a phone through ntfy |
 | `EXTRA_ENV_FILE` | more lines for the server's `settings.env` (a hand edit there is undone) |
@@ -104,6 +111,9 @@ going unless given `--force`.
    in the image (`morca retire` one the image dropped), and the `CANARY`
    runs. A failed check fails the deploy and undoes nothing.
 
+A deploy cut off halfway is finished by running the same command again; until
+the pipelines are registered, `morca-stack check` fails.
+
 `./deploy.sh --rollback` goes back to the tags deployed before and
 registers again; run it twice to go forward. The rollback puts back tags,
 not settings: to undo a setting, change it back in `hetzner.env` and
@@ -139,8 +149,8 @@ export HETZNER_ENV=~/.config/morca-hetzner/hetzner.env
 
 `promote.sh` reads beta's last check (`morca-stack checked`), refuses
 unless it passed on the tags beta runs now, and deploys exactly those, so
-what ships is what was tested. `./down.sh` stops a stack's server between
-releases and keeps its Volume.
+what ships is what was tested. `./down.sh` deletes a stack's server between
+releases and keeps its Volume and bucket; `./up.sh` brings it back.
 
 ## On the server
 

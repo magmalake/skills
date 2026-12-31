@@ -1,12 +1,12 @@
 # The `morca` command
 
-The project's own binary, built from `bin/scheduler.mojo` (two lines that
-call `morca_command()`). The commands that read or change registrations
+The morca-mojo package ships it built: `pixi run morca`, or `morca` inside
+`pixi shell`. The commands that read or change registrations
 and runs need `MORCA_DATABASE_URL`, a Postgres URL; `config check`,
 `config show --file` and `config apps` need none. With `--remote <url>` (or `MORCA_REMOTE`) the commands that
 change runs go to a deployed `morca ui` instead, as the user `morca login`
 logged in. Exit codes: 0, 2 for a usage error, 3 for any other error. This
-is morca-mojo 0.30.0's `morca` with no arguments, grouped.
+is morca-mojo 0.57.0's `morca` with no arguments, grouped.
 
 On a Hetzner stack, run it inside the scheduler's container:
 `ssh root@<ip> docker exec scheduler morca status`.
@@ -43,7 +43,7 @@ morca locate <pipeline binary> ... [--root <dir>]
 ## Queueing and changing runs
 
 ```text
-morca backfill [--rerun [--allow-append]] [--preview|--as-fill] <pipeline> KEYS
+morca backfill [--rerun [--allow-append]] [--preview|--as-fill] [--dry-run] <pipeline> KEYS
 morca backfill --cancel <pipeline>
 morca start <pipeline> KEYS                  one run over them all, trigger `cli`
 morca cancel <pipeline> KEYS|@all            its queued, deferred and running runs, and failed ones due a retry
@@ -54,7 +54,7 @@ morca pause|unpause <pipeline>
 morca rebuild <dataset> KEYS                 everything downstream of it, in order
 ```
 
-`KEYS` is `KEY[..KEY][,...]` (`2024-01..2024-06`, `2024-01-01`,
+`KEYS` is `KEY[..KEY][,...]` (`2024-01..2024-06`, `2024-W05`, `2024-01-01`,
 `2026-11-11T05`), or for a keyed pipeline `NAME[,...]`, `@all` or
 `@file:<path>`.
 
@@ -62,6 +62,8 @@ morca rebuild <dataset> KEYS                 everything downstream of it, in ord
   step that appends, since its rows would be there twice, unless
   `--allow-append`; a step whose dataset is in `replaces=` is fine.
 - **`--preview`** prints what it would queue and queues nothing.
+  **`--dry-run`** also runs every check and exits non-zero on a refusal, so
+  a script can test a command, `--as-fill` included.
 - **`--as-fill`** records a *fill request* instead of a run per key: the
   scheduler runs its keys as fill runs, `keys_per_run` at a time, within
   `fill_max_runs`, `fill_window` and `fill_budget_per_day`, after the
@@ -100,14 +102,19 @@ morca scheduler status          its instances: role, runs, last seen
 morca ui                        http://127.0.0.1:8270 (MORCA_UI_ADDR)
 morca worker --pool <pool> --remote <url> [--max-runs N] [--advertise <addr>]
 morca worker-token create --pool <pool> [--label L] | list | revoke <id>
+morca host join <url> --pool <pool> --token-file <path> [--container]   on the machine
+morca host list [--pool <pool>] | drain|undrain|upgrade <id> | remove <id> [--force]
 morca user add|remove <name>    add reads the password from stdin
 morca login [<url>] / morca logout
-morca expire <dataset>|--all [--older-than 30d] [--keep N] [--dry-run]
+morca expire <dataset>|--all [--older-than 30d] [--keep N] [--dry-run] [--remove-orphans]
+morca assets ls | put <file or URL> | rm <hash>   the files morca.assets keeps
 morca notify test               a message to MORCA_NOTIFY_URL (ntfy)
 morca upgrade --from V --to V   a release's upgrade steps, for deploy.sh
+morca version                   the morca-mojo it was built from
 ```
 
 The UI's actions are form `POST`s refused unless their `Origin` is the
 UI's own, and once a user exists they need the session cookie from `POST
-/login`; `morca --remote` is the scripted way in. Its JSON is under
+/login`; `morca --remote` is the scripted way in. It answers 403 to a
+`User-Agent` that names a crawler, and limits each client's requests. Its JSON is under
 `/api/...`, such as `/api/pipelines/<name>`.

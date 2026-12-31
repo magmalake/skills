@@ -8,12 +8,9 @@ and Parquet tables fast, and deploying a project to a Hetzner server.
 They follow the [Agent Skills spec](https://agentskills.io/specification), so
 any coding agent that reads skills can use them.
 
-One install brings them all, together with the two skills from elsewhere
-that they lean on: Modular's [`mojo-syntax`](https://github.com/modular/skills/tree/main/mojo-syntax),
-which keeps an agent writing current Mojo, and mojoshelf's
-[`mojoshelf-consume`](https://github.com/mojoshelf/mojoshelf/tree/main/skills/mojoshelf-consume),
-which finds the libraries (tins) these skills use and adds them to a
-project.
+One install brings them all, together with the skill from elsewhere that
+they lean on: Modular's [`mojo-syntax`](https://github.com/modular/skills/tree/main/mojo-syntax),
+which keeps an agent writing current Mojo.
 
 ## Install
 
@@ -31,10 +28,9 @@ marketplace first:
 /plugin install magmalake@magmalake
 ```
 
-Either way, the `magmalake` plugin installs `mojo-syntax` and
-`mojoshelf-consume` with it, as dependencies. Claude Code fetches those two
-from their own repositories, so they stay current with Modular and
-mojoshelf. If you had installed `skills@magmalake`, the plugin's earlier
+Either way, the `magmalake` plugin installs `mojo-syntax` with it, as a
+dependency. Claude Code fetches it from Modular's repository, so it stays
+current. If you had installed `skills@magmalake`, the plugin's earlier
 name, Claude Code renames it to `magmalake@magmalake`; run the install line
 once to fetch the new one.
 
@@ -46,15 +42,14 @@ With [Node.js](https://nodejs.org/en/download) installed:
 npx skills add magmalake/skills
 ```
 
-This puts all six skills where your agent looks for them. Update them later
+This puts all five skills where your agent looks for them. Update them later
 with `npx skills update`, or install one at a time with
 `npx skills add magmalake/skills --skill morca`.
 
 `npx skills` installs only the skills inside one repository, so this one
-keeps unchanged copies of `mojo-syntax` and `mojoshelf-consume` in
-[`vendor/`](vendor), each with its upstream license. CI checks every week
-and on every change that they still match upstream;
-`scripts/sync-vendored.sh` updates them.
+keeps an unchanged copy of `mojo-syntax` in [`vendor/`](vendor), with its
+upstream license. CI checks every week and on every change that it still
+matches upstream; `scripts/sync-vendored.sh` updates it.
 
 ### By hand
 
@@ -71,16 +66,18 @@ agent's skills folder; for Claude Code that is `~/.claude/skills/`.
   measurement behind it, from magmalake's own benchmarks. It replaces
   `writing-performant-data-code`, which is now part of it.
 
-- [`morca`](morca/SKILL.md) (morca-mojo 0.30.0): pipelines in Mojo with
+- [`morca`](morca/SKILL.md) (morca-mojo 0.57.0): pipelines in Mojo with
   morca, which was called orca until 0.25.0: steps, partitions by month,
-  day, hour or name (keyed), schedules and sensors, steps that call dista
+  week, day, hour or name (keyed), schedules and sensors, steps that call dista
   or a Rust worker, Iceberg tables through `morca.tables` with pinned reads
   and commits a retry recognises, the `morca` command (registering,
   backfilling and fill requests, retiring, status and config), morca.toml
-  (requests and grants, fills, priority, overlays) and worker pools. It
+  (requests and grants, fills, concurrency keys, priority, overlays), worker
+  pools and worker groups with GPUs. It
   replaces the `orca` skill.
-- [`dista`](dista/SKILL.md) (dista-mojo 0.5.1): distributed Mojo with
-  dista: tasks and the refs they return, actors and checkpoints, local and
+- [`dista`](dista/SKILL.md) (dista 0.11.0): distributed Mojo with dista:
+  tasks and the refs they return, streams, flows and group-bys, a model per
+  worker, worker groups, actors and checkpoints, local and
   cluster mode and its fork rules, several tasks per worker sized from a
   morca grant, the `dista` command, draining and autoscaling.
 - [`magmalake-apps`](magmalake-apps/SKILL.md): a whole project on
@@ -96,9 +93,6 @@ From elsewhere, installed with them:
   with LLVM exceptions): current Mojo syntax and conventions. Modular's
   other Mojo skills, such as GPU programming and Python interop, are in
   their own marketplace: `/plugin install mojo-skills --marketplace modular/skills`.
-- [`mojoshelf-consume`](https://github.com/mojoshelf/mojoshelf/tree/main/skills/mojoshelf-consume),
-  from [mojoshelf](https://github.com/mojoshelf/mojoshelf) (MIT): finding
-  tins on mojoshelf and adding them to a project.
 
 ## Adding a skill
 
@@ -147,9 +141,11 @@ The skills follow a release of morca-mojo or dista-mojo that changes its
 public API (morca's `src/morca/__init__.mojo` and the modules it lists;
 anything with a minor-version note in their changelogs):
 
-1. Re-pin `ci/pixi.toml` to the new versions: in `ci/`, `pixi shelf add
-   morca-mojo@<version> dista-mojo@<version>`, then commit `pixi.toml` and
-   `pixi.lock`.
+1. Re-pin `ci/pixi.toml`: `morca-mojo`'s `rev` is the commit of morca's
+   release tag, `dista-mojo`'s the one morca's own `pixi.toml` pins, and
+   `mojo-compiler` the version morca pins. Run `pixi lock --manifest-path
+   ci/pixi.toml` and commit `pixi.toml` and `pixi.lock`. The install commands
+   in `morca/SKILL.md` and `magmalake-apps/SKILL.md` name the same commit.
 2. Run the compile check above, and fix the examples it fails on.
 3. Read the release's changelog for what the skills describe in prose
    (commands, morca.toml keys, deploy steps), update the version each
@@ -158,5 +154,5 @@ anything with a minor-version note in their changelogs):
 
 ## License
 
-Apache-2.0, like the rest of magmalake. The copies in `vendor/` keep their
-own licenses, in each folder's `LICENSE`.
+Apache-2.0, like the rest of magmalake. The copy in `vendor/` keeps its
+own license, in its folder's `LICENSE`.

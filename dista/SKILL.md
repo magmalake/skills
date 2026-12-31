@@ -1,10 +1,10 @@
 ---
 name: dista
-description: Write and run distributed Mojo programs with dista, magmalake's Ray-style task framework, where one compiled binary is the driver, the head and every worker. Use when writing or reviewing Mojo code that imports dista or mentions distributed Mojo, a remote task, `Task`/`Task2`/`TaskMany`/`TaskWith`, `ObjectRef`, `rt.remote`, `rt.get`, `Seq`, an actor with methods or checkpoints, a cluster, a head, workers, `DISTA_ROLE`/`DISTA_HEAD`, `DISTA_WORKER_SLOTS` (including `auto` from a morca grant), `DISTA_TOKEN`, the `dista` command (status, drain, scale, timeline, stop), draining, autoscaling, or a dista runtime inside a morca pipeline step; and when a dista job hangs, is refused with a registry mismatch, or fails with a lost result. Pairs with Modular's mojo-syntax skill and magmalake's mojo-data-performance skill.
+description: Write and run distributed Mojo programs with dista, magmalake's Ray-style task framework, where one compiled binary is the driver, the head and every worker. Use when writing or reviewing Mojo code that imports dista or mentions distributed Mojo, a remote task, `Task`/`Task2`/`TaskMany`/`TaskWith`/`TaskStream`/`StatefulTask`, `dista.flow`, worker groups, `ObjectRef`, `rt.remote`, `rt.get`, `Seq`, an actor with methods or checkpoints, a cluster, a head, workers, `DISTA_ROLE`/`DISTA_HEAD`, `DISTA_WORKER_SLOTS` (including `auto` from a morca grant), `DISTA_TOKEN`, the `dista` command (status, drain, scale, timeline, stop), draining, autoscaling, or a dista runtime inside a morca pipeline step; and when a dista job hangs, is refused with a registry mismatch, or fails with a lost result. Pairs with Modular's mojo-syntax skill and magmalake's mojo-data-performance skill.
 license: Apache-2.0
 metadata:
   author: magmalake
-  version: "0.3"
+  version: "0.4"
 ---
 
 <!-- EDITORIAL GUIDELINES FOR THIS SKILL FILE
@@ -12,12 +12,12 @@ Every line here is loaded into an agent's context, so stay brief, but write
 whole phrases a newcomer can follow: a list of bare nouns is not brief, it is
 cryptic. Every rule carries the measurement that justifies it, from a real
 magmalake run, with where it came from. Blocks fenced as `mojo compile` are
-built by CI against dista 0.5.1; keep them whole programs. Put code and long stories in
+built by CI against dista 0.11.0; keep them whole programs. Put code and long stories in
 references/, and keep this file to what an agent must know before writing
 the first loop.
 -->
 
-dista (the `dista-mojo` tin, 0.5.1, Mojo 1.2.0) lets you mark a Mojo
+dista (0.11.0, Mojo 1.3.0) lets you mark a Mojo
 function remote, call it, and have it run on other processes or Kubernetes
 pods. Every process runs **the same compiled binary**, so a task message is
 a function ID plus encoded arguments: no code is shipped, nothing is pickled,
@@ -30,18 +30,20 @@ them. It also doesn't rebuild results lost with a dead worker (no lineage
 reconstruction): the job fails, naming the result, and an orchestrator runs
 it again.
 
-The installed environment holds dista only as a compiled `dista.mojoc`.
-Read its source on GitHub,
-[morca-dev/dista](https://github.com/morca-dev/dista) (it moved there
-from magmalake/dista.mojo on 2026-11-11), at the
-`rev` your `pixi.toml` pins, or in pixi's git cache
-(`ls -d ~/Library/Caches/rattler/cache/git-v0/checkouts/*/<rev's first 7>*`
-on macOS, `~/.cache/rattler/...` on Linux). File paths cited here are in
-that checkout.
+Install it built from [Mojo Forge](https://forge.mojolang.org), into a new
+project:
 
 ```sh
-pixi shelf add dista-mojo    # brings arrow-mlake, memory-region, objectstore, threads
+pixi init app -c conda-forge -c https://conda.modular.com/max -c https://forge.mojolang.org && cd app
+pixi add "mojo-compiler==1.3.0" "https://forge.mojolang.org::dista"
 ```
+
+**A project with morca already has dista**: morca brings it from source as
+`dista-mojo`, at the revision it needs, so add nothing there.
+
+The environment holds only a compiled `dista.mojoc`. Read the source on
+GitHub, [morca-dev/dista](https://github.com/morca-dev/dista), at the
+version's tag. File paths cited here are in that repository.
 
 Write the Mojo itself with the `mojo-syntax` skill loaded; for fast per-row
 work inside tasks, see `mojo-data-performance`.
@@ -49,7 +51,7 @@ work inside tasks, see `mojo-data-performance`.
 ## Declare tasks, then call them
 
 A task is a **top-level `def`** declared once with its argument and result
-types, because Mojo 1.2 can't infer a function's result type. The registry
+types, because Mojo can't infer a function's result type. The registry
 is the `Runtime`'s parameter list.
 
 ```mojo compile
@@ -104,6 +106,12 @@ def main() raises:
 - **`rt.cancel(ref)`** (or a list): a task that hasn't run never does, and
   `get` raises `cancelled`. **`rt.get(ref, timeout=seconds)`** raises an
   error starting `timed out` and leaves the ref valid.
+- **`rt.wait(refs, count=1, timeout=s)`** returns the positions of the refs
+  that have finished, as soon as `count` have, without reading them: take
+  results as they come instead of in submission order.
+- **`prefer=`** on `rt.remote` and `rt.stream` names a worker (from
+  `rt.workers()`) or a node to run on while it has a slot free; the task
+  never waits for it.
 - Also on `Runtime`: `rt.ready(r)` (finished yet, without waiting),
   `rt.location(r)` (the holding worker's `ip:port` and node-store file, or
   `""` if the result came back inline), `rt.stats()`, `rt.bytes_fetched()`
@@ -117,6 +125,25 @@ stored, fetched and freed on its own; `f` must return exactly `n` items. A
 `TaskWith[A, X, R, f]`, where `f` takes an `A` and a `Seq[X]`, is a reducer:
 `rt.remote[T](j, refs)`. A sample that compiles, and the details, are in
 [references/shuffles.md](references/shuffles.md).
+
+## Streams, flows, a model per worker, and groups
+
+- **`TaskStream[A, X, f]`** hands over each item as it makes it:
+  `f(a, mut out: Emit[X])` calls `out.put(x)`, and `rt.next(s)` on
+  `rt.stream[T](a)` returns each item's ref, then None. `put` waits while 16
+  items are unread, so a big file never sits in memory whole.
+- **`dista.flow`** runs a chain over many inputs, `Flow[Read[Scan],
+  Map[Parse], Map[Write]].run(rt, inputs)`: bounded memory, results in input
+  order, and an input lost with its worker is read again. Prefer it to
+  writing that loop yourself.
+- **`StatefulTask[S, A, R, new, f]`** builds a state, such as a model, once
+  per worker and hands it to every call there; in a flow it is a `MapWith`.
+- **`group="gpu"`** on a task or an actor runs it only on workers started
+  with `DISTA_GROUP=gpu`, or forked with `Runtime(workers=4,
+  groups="gpu=1")`.
+
+[references/streams-and-flows.md](references/streams-and-flows.md) has a
+program with all four, and what happens to each when a worker dies.
 
 ## What can be an argument or a result
 
@@ -224,18 +251,19 @@ With `DISTA_TOKEN` (or `DISTA_TOKEN_FILE`) set on every process, the head
 and workers refuse any connection that doesn't open with it; morca sets one
 per run when a run spans machines. It authenticates, it doesn't encrypt.
 
-**Fork rules for local mode.** The workers are `fork`ed copies of the
-driver, so what the driver did before the `Runtime` exists is in every
-worker:
+**Threads in tasks.** By default local mode `fork`s its workers, and a task
+that calls `max.algorithm.parallelize` hangs or crashes in a forked process.
+**`Runtime(workers=4, spawn=True)`** starts them as new processes of the
+program instead, where it works. `main` then runs again in each worker up to
+its `Runtime`, as in a cluster, and the program must be built with `mojo
+build`. morca's local runs use it.
+
+**Fork rules, without `spawn=True`.** The workers are copies of the driver,
+so what the driver did before the `Runtime` exists is in every worker:
 
 - Start no threads before the `Runtime`: a library that has (a Rust
   library's tokio runtime, a thread pool) breaks the forked children. Load
   such libraries after it, as morca's `rust_step` does.
-- On macOS, don't touch libcurl before it either: an S3 read (objectstore,
-  an `s3://` warehouse) initialises Objective-C code, and macOS then kills
-  each forked worker (`+[NSCharacterSet initialize] may have been in
-  progress in another thread when fork() was called`), so the job fails
-  with `no workers left`. Linux is unaffected; morca#135 tracks it.
 - Set the environment the workers need before the `Runtime`: they get a
   copy of it at the fork, and nothing set afterwards.
 
@@ -245,7 +273,7 @@ worker:
 while its event loop keeps serving fetches; 0 is one per core, and the
 default, 1, runs one at a time with no threads. **Tasks must then be
 thread-safe**, and N slots hold N tasks' inputs and results in memory.
-`DISTA_WORKER_SLOTS=auto` (0.5.0 on) sizes the worker from the grant morca
+`DISTA_WORKER_SLOTS=auto` sizes the worker from the grant morca
 gives its run (`MORCA_GRANT_CPUS`, `MORCA_GRANT_MEMORY_MB`, shared by a
 local run's workers): slots from the CPUs, and only as many tasks in flight
 as fit the memory, starting at one and adapting to throughput and memory
@@ -264,7 +292,7 @@ command finds its head by `--head`, else `DISTA_HEAD`, else
 | `dista status` | workers with their registry hash, drivers, actors |
 | `dista status --json` | the demand, on one line, for an autoscaler |
 | `dista drain <ip:port>` | drains that worker, as SIGTERM does; refuses the last one while work is left |
-| `dista scale --once` | prints the policy's decision for the current demand |
+| `dista scale --once [--group G]` | prints the policy's decision for the current demand, or one group's |
 | `dista timeline -o trace.json` | every driver's finished tasks, as a Chrome trace |
 | `dista stop` | shuts the head and its workers down |
 
@@ -327,8 +355,8 @@ comptime Fanout = Pipeline["fanout", MonthTrips, AllTrips, tasks=FanoutTasks, wo
 
 The full program is `examples/fanout.mojo` in
 [morca](https://github.com/morca-dev/morca), and the morca skill has a
-compiled one. A run on one host forks `MORCA_WORKERS` workers (default
-4); on a stack, put `DISTA_WORKER_SLOTS = "auto"` in the
+compiled one. A run on one host starts `MORCA_WORKERS` workers (default
+4), spawned, not forked; on a stack, put `DISTA_WORKER_SLOTS = "auto"` in the
 pipeline's `env` in morca.toml and give it a `cpus` and `memory_gb`
 request, so its workers follow its grant.
 
@@ -347,6 +375,9 @@ all of a step's work with `rt.remote` first, then `rt.take` each ref.
   `Client` aren't checked at the call, so an unregistered one fails on the
   worker instead, with `unknown task ID` or `unknown method ID`.
 - **A nested function or closure as a task.** Use a top-level `def`.
+- **Declaring `send`, `connect` or another C function dista uses.** Mojo
+  accepts one signature per C function in a program; call the
+  [`libc`](https://github.com/magmalake/libc.mojo) package, as dista does.
 - **Assuming a task runs once.** A dead worker's tasks run again, up to
   `DISTA_TASK_RETRIES` (default 3): keep tasks and methods safe to repeat.
 - **Expecting a lost result to come back.** A result held only by a dead

@@ -1,6 +1,6 @@
 # `morca.tables` in full
 
-Iceberg from steps, as `src/morca/tables.mojo` has it in morca-mojo 0.30.0.
+Iceberg from steps, as `src/morca/tables.mojo` has it in morca-mojo 0.57.0.
 Since 0.29.0 the work runs in **liblake**, a shared library the morca
 package ships in `lib/` (`/opt/morca/lib` in an image), loaded on first use
 (`LAKE_LIB` names another). A pipeline's build compiles neither iceberg nor
@@ -228,4 +228,7 @@ The scheduler expires old snapshots and metadata by default
 (`history.expire.max-snapshot-age-ms`, settable through `ensure_table`'s
 `properties`). `morca expire <dataset>|--all [--older-than 30d] [--keep N]
 [--dry-run]` does it by hand, through the `morca_maintain` binary the
-runtime image ships.
+package and the runtime image ship. `--remove-orphans` then also removes files
+at least a day old that no table metadata names (a crashed run's); the
+scheduler does that only with `MORCA_EXPIRE_ORPHAN_HOURS` set. Try it with
+`--dry-run` first.

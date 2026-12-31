@@ -37,8 +37,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      # vendor/ holds Modular's mojo-syntax and mojoshelf's mojoshelf-consume,
-      # copied unchanged for `npx skills add`. They must match upstream main.
+      # vendor/ holds Modular's mojo-syntax, copied unchanged for
+      # `npx skills add`. It must match upstream main.
       - name: Check vendored skills match upstream
         run: scripts/sync-vendored.sh --check
 
