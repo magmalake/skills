@@ -42,7 +42,7 @@ With [Node.js](https://nodejs.org/en/download) installed:
 npx skills add magmalake/skills
 ```
 
-This puts all five skills where your agent looks for them. Update them later
+This puts all six skills where your agent looks for them. Update them later
 with `npx skills update`, or install one at a time with
 `npx skills add magmalake/skills --skill morca`.
 
@@ -85,6 +85,12 @@ agent's skills folder; for Claude Code that is `~/.claude/skills/`.
   flare app reading it, developing locally, its image on morca's runtime,
   and deploying it as a Hetzner stack with `deploy.sh` and `promote.sh`
   (AWS's `morca aws` briefly).
+
+- [`mojo-forge`](mojo-forge/SKILL.md): finding a Mojo library on
+  [Mojo Forge](https://forge.mojolang.org) by what it does, through
+  [Mojourney](https://mojourney.dev), judging whether it fits and is
+  maintained, and the exact `pixi add` command for it, with the dependencies
+  that have to be listed by hand.
 
 From elsewhere, installed with them:
 
