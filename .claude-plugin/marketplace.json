@@ -6,7 +6,7 @@
   },
   "metadata": {
     "description": "Agent skills for building data pipelines and apps in Mojo on magmalake",
-    "version": "0.6.0"
+    "version": "0.7.0"
   },
   "renames": {
     "skills": "magmalake"
@@ -21,7 +21,8 @@
         "./mojo-data-performance",
         "./morca",
         "./dista",
-        "./magmalake-apps"
+        "./magmalake-apps",
+        "./mojo-forge"
       ],
       "dependencies": [
         "mojo-syntax"
