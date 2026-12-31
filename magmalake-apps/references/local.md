@@ -15,9 +15,8 @@ word`), so put the loops in `scripts/build.sh`:
 #!/bin/sh
 set -e
 mkdir -p build
-mojo build bin/scheduler.mojo -o build/morca
 for p in pipelines/*.mojo; do mojo build -I src "$p" -o "build/$(basename "$p" .mojo)"; done
-for a in bin/*.mojo; do n=$(basename "$a" .mojo); [ "$n" = scheduler ] || mojo build -I src "$a" -o "build/$n"; done
+for a in bin/*.mojo; do mojo build -I src "$a" -o "build/$(basename "$a" .mojo)"; done
 ```
 
 and run it from a task, `pixi run build`:
@@ -48,17 +47,17 @@ lists runs and `./build/days resume <run>` finishes one that stopped.
 
 They need Postgres. `pixi add postgresql` gives `initdb`, `pg_ctl` and
 `createdb` from conda-forge. morca's `scripts/with-postgres.sh` (copy it from
-[morca's repository](https://github.com/morca-dev/morca); the tin doesn't
+[morca's repository](https://github.com/morca-dev/morca); the package doesn't
 ship it) starts a throwaway server on a
 Unix socket, exports `MORCA_DATABASE_URL`, runs a command and removes the
 server when it ends:
 
 ```sh
 scripts/with-postgres.sh sh -c '
-  ./build/morca locate build/days --root . &&
-  ./build/morca register ./build/days &&
-  ./build/morca backfill days 2024-01-04..2024-01-05 &&
-  (./build/morca ui & ./build/morca scheduler)'
+  morca locate build/days --root . &&
+  morca register ./build/days &&
+  morca backfill days 2024-01-04..2024-01-05 &&
+  (morca ui & morca scheduler)'
 ```
 
 - `morca locate` records where each step's code is, for the UI's links.
@@ -68,7 +67,7 @@ scripts/with-postgres.sh sh -c '
   `morca tick` does one round and returns, which suits scripts.
 - `morca ui` serves on `http://127.0.0.1:8270` (`MORCA_UI_ADDR` to change).
   Every page is JSON too, with `Accept: application/json`.
-- `./build/morca user add alice` (the password from stdin) makes a login;
+- `morca user add alice` (the password from stdin) makes a login;
   once any user exists, the UI's actions need one.
 
 For a database that survives between sessions, make one with the same

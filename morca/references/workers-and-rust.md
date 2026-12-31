@@ -1,7 +1,7 @@
 # Remote workers, pools and Rust steps
 
 From morca's `docs/workers.md` and `docs/rust-workers.md` (morca-mojo
-0.30.0), shortened.
+0.57.0), shortened.
 
 ## Remote workers
 
@@ -17,20 +17,27 @@ placement = "worker:bgent"      # pool names: 1 to 32 of a-z 0-9 - _
 The scheduler never starts these runs; they stay queued, "waiting for a
 worker of pool bgent", until a worker claims one. `max_runs`, `pause` and
 priority apply as usual, and a worker admits what it claims against its
-own host's room. Start a worker with a token of its own:
+own host's room. A machine joins with a token of its own:
 
 ```sh
-# on the server, once per machine
+# on the server, once per machine: prints the token
 docker exec scheduler morca worker-token create --pool bgent --label mac
 
-# on the machine, with MORCA_WORKER_TOKEN (or --token-file) in worker.env
-docker run -d --name orca-worker --restart always --env-file worker.env \
-    ghcr.io/<owner>/<image>:<tag> worker --pool bgent --max-runs 1 \
-    --name mac --remote https://morca.example.com
+# on the machine: the token and the bucket's keys in files of mode 600
+sudo morca host join https://morca.example.com --pool bgent --container \
+    --token-file /etc/morca/token --env-file /etc/morca/bucket.env
 ```
 
-It runs `<binary> resume <run>` from the same image, and reads and writes
-the warehouse and logs directly. When a worker goes silent its runs are
+`host join` installs a systemd service (launchd on macOS). With
+`--container` it runs the server's worker image in Docker and moves to the
+new image by itself after a deploy, once idle; without it, it runs the
+machine's own `morca` and only reports `needs-upgrade`. `--dry-run` prints
+what it would install, `--uninstall` removes it. `morca host list`, `drain`
+and `remove` manage the machines, as Ops > Pools does. `morca worker --pool
+bgent --remote <url>` is the bare process.
+
+A worker runs `<binary> resume <run>` from the same image, and reads and
+writes the warehouse and logs directly. When a worker goes silent its runs are
 queued again for the pool, within `run_retries`.
 
 - **Fills on a pool:** `fills = "all"` works; `fill_max_runs` caps the live
@@ -41,7 +48,8 @@ queued again for the pool, within `run_retries`.
   advertise an address the others reach (`--advertise`, set for you on a
   pool morca grows), and the cluster is guarded by a token
   (`DISTA_TOKEN`), which authenticates but doesn't encrypt: keep the
-  machines on a private network.
+  machines on a private network. Groups of workers with GPUs:
+  [morca-toml.md](morca-toml.md#worker-groups-and-gpus).
 - **Pools morca grows:** a `[pools.<name>]` table
   ([morca-toml.md](morca-toml.md#worker-pools)) makes and removes Hetzner
   or EC2 machines as runs wait. Each boots with a token of its own, asks
@@ -102,8 +110,8 @@ stop_when=outdated, flush_bytes=64 MiB)`:
    committed and `RustRun.stopped` says so.
 
 `RustRun` has `snapshot_id`, `rows`, `files`, `worker_files`, `stopped` and
-`resumed`. `morca.rust_step` compiles iceberg into the program, unlike
-`morca.tables`.
+`resumed`. Like `morca.tables`, it goes through liblake, so the pipeline
+compiles no iceberg.
 
 **The Rust side** uses the `morca-worker` crate from the morca repository,
 at the commit the pipeline's morca pins (the ABI version is checked when

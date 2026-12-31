@@ -14,7 +14,6 @@ set -euo pipefail
 # name | repository | skill folder in it | license file in it
 VENDORED=(
   "mojo-syntax|https://github.com/modular/skills.git|mojo-syntax|LICENSE"
-  "mojoshelf-consume|https://github.com/mojoshelf/mojoshelf.git|skills/mojoshelf-consume|LICENSE"
 )
 
 check=false

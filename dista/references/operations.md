@@ -1,9 +1,9 @@
 # Running dista: environment, metrics, Kubernetes, a provider loop
 
-All of this is from dista-mojo 0.5.1's repository
-([morca-dev/dista](https://github.com/morca-dev/dista), formerly
-magmalake/dista.mojo; the installed tin is compiled only): `src/dista/*.mojo`, `DESIGN.md`, `deploy/`
-and `tests/*.sh`.
+All of this is from dista 0.11.0's repository
+([morca-dev/dista](https://github.com/morca-dev/dista); the installed package
+is compiled only): `src/dista/*.mojo`, `DESIGN.md`, `deploy/` and
+`tests/*.sh`.
 
 ## Environment variables
 
@@ -11,6 +11,7 @@ and `tests/*.sh`.
 |---|---|---|
 | `DISTA_ROLE` | unset | `head` or `worker`; anything else raises |
 | `DISTA_HEAD` | unset | the head's `host:port`, for a worker or a driver (and for the `dista` command) |
+| `DISTA_GROUP` | unset | the worker's group: it runs only tasks and actors with that `group=`, and a worker without one only those without |
 | `DISTA_PORT` | 6390 | the head's port; 0 lets the OS pick, and the head prints `dista head listening on port N` |
 | `DISTA_CONNECT_TIMEOUT` | 60 | seconds workers and drivers keep retrying the head |
 | `DISTA_ADVERTISE` | the address it reaches the head from | the address a worker tells others to fetch from; the manifests set the pod IP |
@@ -36,9 +37,9 @@ and `tests/*.sh`.
 | `DISTA_WARN_HELD` | 100,000 | the head logs a driver holding this many objects (0: never) |
 | `DISTA_DEBUG` | off | `1`: a worker logs each task's inputs as they're assembled |
 
-**`DISTA_WORKER_SLOTS=auto`** (0.5.0 on) reads the grant morca gives a run,
+**`DISTA_WORKER_SLOTS=auto`** reads the grant morca gives a run,
 `MORCA_GRANT_CPUS` and `MORCA_GRANT_MEMORY_MB`, shared among a local run's
-forked workers (a worker started on its own takes the whole grant). Slots
+workers (a worker started on its own takes the whole grant). Slots
 are the granted CPUs; the memory budget admits as many tasks as fit, each
 at `DISTA_TASK_MEMORY_MB` or its measured footprint, and the rest wait at
 the head for a worker with room. It starts one task in flight and raises
@@ -63,7 +64,8 @@ Head: `dista_tasks_submitted_total`, `dista_tasks_finished_total{outcome=...}`,
 `dista_objects`, `dista_stored_results`, `dista_head_result_bytes`,
 `dista_results_moved_total`, `dista_actors`, `dista_actors_waiting`,
 `dista_actor_restarts_total`, `dista_actors_moved_total`,
-`dista_checkpoints_total`.
+`dista_checkpoints_total`, and `dista_group_*{group=...}`, each group's
+workers, slots and tasks (also `groups` in `dista status --json`).
 
 Worker: `dista_worker_tasks_finished_total`,
 `dista_worker_task_duration_seconds`, `dista_worker_queue_depth`,
@@ -89,7 +91,8 @@ by a HorizontalPodAutoscaler on `dista_queue_depth`.
 
 `dista scale --once` prints one line each: `want N`, `start N`, one
 `drain ADDRESS` per worker to drain, and `short_since T` to pass back.
-Flags: `--min`, `--max`, `--per`, `--up-after`, `--idle`, `--step`, and the
+Flags: `--min`, `--max`, `--per`, `--up-after`, `--idle`, `--step`,
+`--group` (decide for one worker group), and the
 loop's own `--pending` and `--short-since`. The loop in
 `tests/autoscale.sh`, trimmed:
 

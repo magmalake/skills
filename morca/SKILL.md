@@ -4,14 +4,14 @@ description: Write, run and schedule data pipelines in Mojo with morca (formerly
 license: Apache-2.0
 metadata:
   author: magmalake
-  version: "0.3.1"
+  version: "0.4"
 ---
 
 <!-- EDITORIAL GUIDELINES FOR THIS SKILL FILE
 Every line here is loaded into an agent's context, so stay brief, but write
 whole phrases a newcomer can follow: a list of bare nouns is not brief, it is
 cryptic. Every API shown must exist in morca as published (morca-mojo
-0.30.0), copied from its source or examples. Blocks fenced as `mojo compile`
+0.57.0), copied from its source or examples. Blocks fenced as `mojo compile`
 are built by CI against that version; keep them whole programs. Put long
 material in references/.
 -->
@@ -34,31 +34,37 @@ Iceberg snapshot summary keys (`orca.run`, `orca.pipeline`), secret IDs
 
 ## Install
 
-morca is the mojoshelf tin `morca-mojo` (0.30.0, Mojo 1.2.0). A new project
-needs Modular's channel, pixi's build preview and the compiler first:
+morca is the package `morca-mojo` (0.57.0, Mojo 1.3.0), which pixi builds
+from its repository at a release's commit. A new project needs Modular's
+channel, pixi's build preview and the compiler first:
 
 ```sh
-pixi init lake -c https://conda.modular.com/max -c conda-forge \
-    -c https://repo.prefix.dev/modular-community && cd lake
+pixi init lake -c https://conda.modular.com/max -c conda-forge && cd lake
 # In pixi.toml's [workspace], add:   preview = ["pixi-build"]
-pixi add "mojo-compiler==1.2.0"
+pixi add "mojo-compiler==1.3.0"
 pixi workspace platform add linux-aarch64   # Hetzner CAX and Graviton images
-pixi shelf add morca-mojo                    # brings dista-mojo, arrow-mlake-mojo, ...
+pixi add morca-mojo --git https://github.com/morca-dev/morca \
+    --rev d59e0d55d46ca255bb2ab43d9d286f98ccfe9228   # 0.57.0; brings dista, arrow-mlake, ...
 ```
 
-`pixi shelf add` takes many minutes and prints every tin's build log; it
-hasn't hung. **Reading morca's source:** the environment holds compiled
-`.mojoc` packages only, so read a tin on GitHub at the `rev` its
-`pixi.toml` line pins (morca is
-[morca-dev/morca](https://github.com/morca-dev/morca)), or in pixi's git
-cache: `ls -d ~/Library/Caches/rattler/cache/git-v0/checkouts/*/<rev's
+The first build compiles morca and its libraries, 10 to 20 minutes with
+little output; it hasn't hung. A newer release's commit is its tag's
+on [morca-dev/morca](https://github.com/morca-dev/morca/releases). Don't
+list morca's libraries yourself unless at the revisions its `pixi.toml`
+pins. **Reading morca's source:** the environment holds compiled `.mojoc`
+packages only, so read it on GitHub at the `rev` you pinned, or in pixi's
+git cache: `ls -d ~/Library/Caches/rattler/cache/git-v0/checkouts/*/<rev's
 first 7>*` on macOS, `~/.cache/rattler/cache/git-v0/checkouts/` on Linux.
 Paths such as `examples/taxi/taxi.mojo` and `docs/morca-toml.md` are there.
 The public API is what `src/morca/__init__.mojo` lists; never import
 `morca._internal`.
 
-The project's `morca` command is two lines, in a file **not** named
-`morca.mojo` (that file would be the module `morca` and hide the package):
+The package ships the `morca` command built, so `pixi run morca` works at
+once and a project compiles only its own pipelines and apps. Build the
+pipelines with the same morca-mojo: `morca register` refuses one built with
+another. Only a project that changes the command itself builds its own, from
+two lines in a file **not** named `morca.mojo` (that file would be the module
+`morca` and hide the package):
 
 ```mojo compile
 from morca.command import morca_command
@@ -105,14 +111,14 @@ def main() raises:
 
 - A step function is a top-level `def f(mut ctx: Ctx, a: A) raises -> R`.
   **`Mapped`** runs once per partition, taking the partition key (`Month`,
-  `Day`, `Hour` or `Name`) or what the mapped step it comes `after`
+  `Week`, `Day`, `Hour` or `Name`) or what the mapped step it comes `after`
   returned. **`Gather`** runs once per run, over a `Seq[R]` of every
   partition's result.
 - Results cross processes through dista's codec: scalars, `String`, `Seq`,
   `RecordBatch`, and `@fieldwise_init` structs of those (`Copyable,
   Movable`). A `List` field doesn't encode; use `Seq`.
-- `Daily["2024-01-01"]` partitions by day, `Hourly["2026-11-11T00"]` by
-  hour. `Cron[expr, tz]` takes any IANA zone. `catchup=False` starts only
+- `Daily["2024-01-01"]` partitions by day, `Weekly["2026-W01"]` by ISO
+  week, `Hourly["2026-11-11T00"]` by hour. `Cron[expr, tz]` takes any IANA zone. `catchup=False` starts only
   the latest fire a scheduler missed.
 - **A run is sequential:** its steps run in order, and a mapped step runs
   its partitions one after another. Parallelism comes from dista tasks
@@ -173,7 +179,10 @@ def main() raises:
     morca_main[Totals]()
 ```
 
-A run on one host forks `MORCA_WORKERS` dista workers (default 4); the
+A run on one host starts `MORCA_WORKERS` dista workers (default 4), each the
+pipeline's binary started again, so tasks may use threads
+(`max.algorithm.parallelize`), whatever `main` does before `morca_main` runs
+in each worker too, and `mojo run` is refused: build it. The
 pipeline's `workers` is the cluster size on Kubernetes and the extra
 machines on a worker pool. On a stack, `DISTA_WORKER_SLOTS = "auto"` in morca.toml sizes
 them from the run's grant. See the dista skill for tasks, refs and actors.
@@ -257,6 +266,10 @@ def main() raises:
 `find_commit` for a step that commits several times, `commit` for a
 compaction, and nested columns in `BatchBuilder`.
 
+**A large file beside the tables**, such as a model: `fetch_once(url,
+sha256, dir)` from `morca.assets` returns its local path, downloading it once
+per stack and keeping it in the stack's bucket for later runs.
+
 ## Keyed partitions and sensors
 
 Partitions can be names read from a column of a dataset, for things that
@@ -285,21 +298,22 @@ and send each key to a dista task (references/steps.md has the pattern).
 
 ## The `morca` command
 
-It needs `MORCA_DATABASE_URL`, a Postgres the scheduler, UI and runs share
+Run it with `pixi run morca` or inside `pixi shell`. It needs
+`MORCA_DATABASE_URL`, a Postgres the scheduler, UI and runs share
 (the scheduler and UI don't run on SQLite):
 
 ```sh
-./build/morca register ./build/sizes          # or no binaries: all of morca.toml
-./build/morca backfill sizes 2023-01..2024-12
-./build/morca backfill --rerun --as-fill sizes 2023-01..2024-12   # throttled, resumable
-./build/morca backfill --cancel sizes         # ends that fill request and its runs
-./build/morca status sizes                    # runs, why runs wait, fill progress
-./build/morca retire sizes                    # stops it; register brings it back
-./build/morca config check                    # morca.toml, in CI, no database
-./build/morca config show sizes               # each setting and where it came from
-./build/morca config export --out -           # a morca.toml from what's registered
-./build/morca scheduler                       # fires schedules, sensors, fills, retries
-./build/morca ui                              # http://127.0.0.1:8270
+morca register ./build/sizes          # or no binaries: all of morca.toml
+morca backfill sizes 2023-01..2024-12
+morca backfill --rerun --as-fill sizes 2023-01..2024-12   # throttled, resumable
+morca backfill --cancel sizes         # ends that fill request and its runs
+morca status sizes                    # runs, why runs wait, fill progress
+morca retire sizes                    # stops it; register brings it back
+morca config check                    # morca.toml, in CI, no database
+morca config show sizes               # each setting and where it came from
+morca config export --out -           # a morca.toml from what's registered
+morca scheduler                       # fires schedules, sensors, fills, retries
+morca ui                              # http://127.0.0.1:8270
 ```
 
 `backfill --rerun` refuses a step that appends (it would duplicate rows)
@@ -330,6 +344,7 @@ fill_max_runs = 2
 fill_window = "22..6"        # UTC hours fill runs start in
 fill_lag = "2h"
 priority = -10               # others start first when room is short
+concurrency = { key = "lake", limit = 1 }   # one run at a time of all that share the key
 env = { DISTA_WORKER_SLOTS = "auto", GHARCHIVE_PARALLEL = "auto" }
 
 [pipelines.mojo_repos]
@@ -354,14 +369,16 @@ pools.
 - **worker pools** (`placement = "worker:<pool>"`): `morca worker`
   processes on other machines claim the runs over the UI's API, and a
   `[pools.<name>]` table lets morca make and remove Hetzner or EC2 machines
-  for them.
+  for them, or names machines of your own that join with `morca host join`.
 - **ec2** and **kube** (`MORCA_RUNNER`): instances or pods per run.
 
 **Steps in Rust:** `morca.rust_step` runs a Rust worker library in the
 step's process and commits what it streams, plus the Parquet files it
 writes, in one commit a retry recognises.
 [references/workers-and-rust.md](references/workers-and-rust.md) covers
-pools, `morca worker`, and Rust steps with the `morca-worker` crate.
+pools, worker groups with GPUs, and Rust steps with the `morca-worker` crate.
+A whole pipeline can also be in Rust, with no Mojo, through the `morca-sdk`
+crate (morca's `docs/rust-pipelines.md`).
 
 **Deploying** a project (its image, a Hetzner stack with `deploy.sh`,
 `promote.sh` and a release's `upgrade.toml` steps) is in the
@@ -369,13 +386,21 @@ pools, `morca worker`, and Rust steps with the `morca-worker` crate.
 
 ## Common mistakes
 
-- **`bin/morca.mojo`**: the file becomes the module `morca` and every
-  `from morca import ...` fails. Name it `bin/scheduler.mojo`.
+- **A file named `morca.mojo`**: it becomes the module `morca` and every
+  `from morca import ...` fails. A `morca` of your own goes in
+  `bin/scheduler.mojo`.
+- **Registering a pipeline built with another morca-mojo**: refused. Rebuild
+  the pipelines after moving the pin.
+- **Listing `flare_mlake`, `json_mlake` or `sqlite-mojo` beside morca**: since
+  0.55.0 it uses `flare`, `json` and ehsanmok's `sqlite`. Drop them, or list
+  the new ones at the revisions in morca's `pixi.toml`.
+- **Declaring a C function yourself**: Mojo accepts one signature per C
+  function in a program, and morca's are the `libc` package's. Call `libc`.
 - **Importing `orca` or `iceberg.batch`**: the package is `morca` since
   0.25.0, and batches come from `morca.tables.BatchBuilder` since 0.29.0.
 - **`from morca import ensure_table`**: tables, keyed partitions and
   `rust_step` are only in `morca.tables`, `morca.keyed` and
-  `morca.rust_step`.
+  `morca.rust_step` (and `fetch_once` in `morca.assets`).
 - **A step's types don't line up**: `after=` a step returning `R` means the
   next step takes `R` (mapped) or `Seq[R]` (gather). The error is at the
   `Pipeline[...]` line.

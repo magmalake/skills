@@ -1,16 +1,16 @@
 ---
 name: magmalake-apps
-description: Build a data application on magmalake as one Mojo project, with pipelines run by morca, a lake of Iceberg tables in object storage, and a long-running flare web app reading them, then deploy it as a Hetzner stack with morca's deploy tools (up.sh, deploy.sh, promote.sh, HETZNER_ENV). Use when starting a new magmalake project or laying one out (pixi, mojoshelf, `bin/`, `pipelines/`, `src/`, morca.toml, upgrade.toml); when a pipeline step writes Iceberg tables that an app reads; when writing a flare web app, console or dashboard over the lake and declaring it as an `[apps.<name>]`; when running the project locally with Postgres and a local warehouse; when building its image on morca's runtime; or when deploying, promoting from a beta stack, rolling back, writing a release's upgrade steps, or setting up hetzner.env, secrets and overlays. AWS (`morca aws`) is covered briefly. Pipelines in depth are the `morca` skill's.
+description: Build a data application on magmalake as one Mojo project, with pipelines run by morca, a lake of Iceberg tables in object storage, and a long-running flare web app reading them, then deploy it as a Hetzner stack with morca's deploy tools (up.sh, deploy.sh, promote.sh, HETZNER_ENV). Use when starting a new magmalake project or laying one out (pixi, `bin/`, `pipelines/`, `src/`, morca.toml, upgrade.toml); when a pipeline step writes Iceberg tables that an app reads; when writing a flare web app, console or dashboard over the lake and declaring it as an `[apps.<name>]`; when running the project locally with Postgres and a local warehouse; when building its image on morca's runtime; or when deploying, promoting from a beta stack, rolling back, writing a release's upgrade steps, or setting up hetzner.env, secrets and overlays. AWS (`morca aws`) is covered briefly. Pipelines in depth are the `morca` skill's.
 license: Apache-2.0
 metadata:
   author: magmalake
-  version: "0.3"
+  version: "0.4"
 ---
 
 <!-- EDITORIAL GUIDELINES FOR THIS SKILL FILE
 Every line here is loaded into an agent's context, so stay brief, but write
 whole phrases a newcomer can follow: a list of bare nouns is not brief, it is
-cryptic. Every command and API shown here is copied from morca (0.30.0) or
+cryptic. Every command and API shown here is copied from morca (0.57.0) or
 flare and was compiled or run; say plainly when something doesn't exist
 yet instead of guessing. Blocks fenced as `mojo compile` are built by CI
 (`name=` ones are the helpers the others import). Put code and long
@@ -18,10 +18,11 @@ stories in references/, and keep this file to what an agent must know
 before writing the first file.
 -->
 
-A magmalake app is one pixi project holding three kinds of program, all in
-Mojo: **pipelines** that morca schedules and that write Iceberg tables, the
-project's own **`morca`** (scheduler and UI), and **apps**: long-running
-flare servers, such as a console that reads the tables. It ships as one
+A magmalake app is one pixi project holding two kinds of program, both in
+Mojo: **pipelines** that morca schedules and that write Iceberg tables, and
+**apps**: long-running flare servers, such as a console that reads the
+tables. The `morca` command (scheduler and UI) comes built with the
+morca-mojo package. The project ships as one
 image built on morca's runtime image. Deployed, it is a **Hetzner stack**:
 one ARM server running Postgres, the scheduler, the UI and the apps in
 Docker, runs as local processes on it (or on worker pools), the warehouse
@@ -33,22 +34,21 @@ dista tasks, morca.toml), and write Mojo with Modular's `mojo-syntax`.
 ## Create the project
 
 ```sh
-pixi init lake -c https://conda.modular.com/max -c conda-forge \
-    -c https://repo.prefix.dev/modular-community
+pixi init lake -c https://conda.modular.com/max -c conda-forge
 cd lake
 # In pixi.toml's [workspace], add:   preview = ["pixi-build"]
-pixi add "mojo-compiler==1.2.0"
+pixi add "mojo-compiler==1.3.0"
 pixi workspace platform add linux-aarch64 linux-64   # the image's platforms
-pixi shelf add morca-mojo
+pixi add morca-mojo --git https://github.com/morca-dev/morca \
+    --rev d59e0d55d46ca255bb2ab43d9d286f98ccfe9228      # 0.57.0
 pixi add postgresql                                   # a local Postgres, for development
 ```
 
-- **`pixi shelf add morca-mojo`** (0.30.0) adds morca and all it needs,
-  including `dista-mojo`, `arrow-mlake-mojo`, `flare_mlake` and
-  `json_mlake`, so those import at once. It takes many minutes and prints
-  every tin's build log; it hasn't hung.
-- **Reading a tin's source:** the environment holds compiled `.mojoc`
-  packages only, so read the source on GitHub at the `rev` in `pixi.toml`
+- **morca-mojo brings all it needs**, including dista, arrow-mlake, flare
+  and json, so those import at once; don't list them yourself. The first
+  build takes 10 to 20 minutes with little output; it hasn't hung.
+- **Reading a library's source:** the environment holds compiled `.mojoc`
+  packages only, so read the source on GitHub at the `rev` in `pixi.lock`
   (morca and dista are in `morca-dev`, the libraries in `magmalake`) or in
   pixi's git cache: `ls -d ~/Library/Caches/rattler/cache/git-v0/checkouts/*/<rev's first 7>*`
   on macOS, `~/.cache/rattler/cache/git-v0/checkouts/` on Linux.
@@ -61,26 +61,16 @@ The image builds exactly this layout:
 pixi.toml, pixi.lock
 morca.toml             how each pipeline runs, and the apps (morca skill)
 upgrade.toml           optional: steps a release needs around its deploy
-bin/scheduler.mojo     the project's morca: the two lines below
+CHANGELOG.md           optional: also copied into the image
 bin/<name>.mojo        an app, e.g. bin/console.mojo
 pipelines/<name>.mojo  a pipeline, ending in morca_main[...]()
 src/                   shared code, on the import path (-I src)
 Dockerfile.morca       optional: replaces morca's project.Dockerfile
 ```
 
-`bin/scheduler.mojo` is exactly this; **never name it `morca.mojo`**, which
-would shadow the `morca` package:
-
-```mojo compile
-from morca.command import morca_command
-
-
-def main() raises:
-    morca_command()
-```
-
-In the image it becomes `/opt/morca/bin/morca`, other `bin/<name>.mojo`
-become `/opt/morca/bin/<name>`, and pipelines `/opt/morca/pipelines/<name>`.
+In the image `bin/<name>.mojo` becomes `/opt/morca/bin/<name>` and pipelines
+`/opt/morca/pipelines/<name>`; `/opt/morca/bin/morca` is the runtime image's.
+**Never name a file `morca.mojo`**: it would shadow the `morca` package.
 
 ## The lake
 
@@ -243,7 +233,6 @@ lake = true               # MORCA_WAREHOUSE, the endpoint and the S3 keys
 
 ```sh
 mkdir -p build
-mojo build bin/scheduler.mojo -o build/morca
 mojo build -I src pipelines/days.mojo -o build/days
 mojo build -I src bin/console.mojo -o build/console
 ./build/days run --partitions 2024-01-01..2024-01-03     # no database needed
@@ -251,16 +240,16 @@ MORCA_WAREHOUSE=build/warehouse PORT=8080 ./build/console   # http://127.0.0.1:8
 ```
 
 Run them in `pixi shell` or with `pixi run`. The scheduler and UI need
-Postgres: copy morca's `scripts/with-postgres.sh` (the tin doesn't ship
-it), which runs a command beside a throwaway server with
+Postgres: copy morca's `scripts/with-postgres.sh` (the package doesn't
+ship it), which runs a command beside a throwaway server with
 `MORCA_DATABASE_URL` set:
 
 ```sh
 export MORCA_WAREHOUSE=$PWD/build/warehouse
 scripts/with-postgres.sh sh -c '
-  ./build/morca register ./build/days &&
-  ./build/morca backfill days 2024-01-04..2024-01-05 &&
-  (./build/morca ui & ./build/morca scheduler)'   # UI at http://127.0.0.1:8270
+  morca register ./build/days &&
+  morca backfill days 2024-01-04..2024-01-05 &&
+  (morca ui & morca scheduler)'   # UI at http://127.0.0.1:8270
 ```
 
 [references/local.md](references/local.md): a lasting database, logins,
@@ -270,16 +259,15 @@ MinIO, and checking morca.toml in CI.
 
 A project's image starts `FROM ghcr.io/morca-dev/morca-runtime:<version>`,
 the morca-mojo version `pixi.lock` pins, and adds the project's programs
-and `morca.toml` (as `MORCA_CONFIG`). morca's template Dockerfile doesn't
-copy `upgrade.toml`: a project with upgrade steps needs a `Dockerfile.morca`
-of its own that puts it at `/opt/morca/upgrade.toml`, as the census's
-does. Build it in the
-project's CI with morca's reusable workflow, pinned to the same morca tag:
+and `morca.toml` (as `MORCA_CONFIG`). morca's template Dockerfile also copies
+`upgrade.toml` and `CHANGELOG.md` to `/opt/morca`; a `Dockerfile.morca` of
+your own must do the same. Build it in the project's CI with morca's
+reusable workflow, pinned to the same morca tag:
 
 ```yaml
 jobs:
   image:
-    uses: morca-dev/morca/.github/workflows/project-image.yml@v0.30.0
+    uses: morca-dev/morca/.github/workflows/project-image.yml@v0.57.0
     permissions: { contents: read, packages: write }
     with:
       image: ghcr.io/<owner>/<project>
@@ -314,13 +302,18 @@ ssh root@<ip> morca-stack register    # the image's morca.toml, with the stack's
   resource), `LOCATION`, `SERVER_TYPE_SMALL`, `BUCKET`, `ADMIN_IP`,
   `MORCA_IMAGE` (the project's image), `APPS=console`, `DRAIN_SECONDS`
   (required), `SECRETS_FILE` (one SOPS file for every secret) and
-  `CONFIG_OVERLAY_FILE` (the stack's overlay on morca.toml). Keep it
+  `CONFIG_OVERLAY_FILE` (the stack's overlay on morca.toml), plus
+  `HANDOVER_WAIT_SECONDS` once a pipeline has a `concurrency` key. Keep it
   outside the repository. Every `deploy.sh` brings the server's settings in
   line with it first.
+- **The deploy tools have a version of their own** (0.39.4 with morca
+  0.57.0). A deploy stops, with nothing changed, when the image needs newer
+  ones; download them again.
 - **`deploy.sh <tag>`** backs Postgres up, replaces only the containers
   whose image or settings changed, overlaps the old scheduler with the new
   one so running runs finish, registers the pipelines, runs the release's
-  upgrade steps, and ends with `morca-stack check`. `--rollback` goes back
+  upgrade steps, and ends with `morca-stack check`. One cut off halfway is
+  finished by running it again. `--rollback` goes back
   to the tags deployed before; `--all` replaces every container.
 - **A beta stack** is a second `hetzner.env` (`NAME=orca-dev`, its own
   bucket, tunnel and overlay, `CANARY="pipeline=key ..."` runs).
@@ -355,8 +348,11 @@ the check, rollbacks, the beta stack and costs.
 
 | Mistake | What happens | Fix |
 |---|---|---|
-| The scheduler file is `bin/morca.mojo` | it shadows the `morca` package and nothing builds | name it `bin/scheduler.mojo` |
-| Rows built with `iceberg.batch` | it no longer comes with morca (0.29.0 on) | `morca.tables.BatchBuilder` |
+| A file named `morca.mojo` | it shadows the `morca` package and nothing builds | another name |
+| Pipelines built with another morca-mojo than `morca` | `morca register` refuses them | rebuild them after moving the pin |
+| `flare_mlake` or `json_mlake` in `pixi.toml` | they clash with morca's `flare` and `json` (0.55.0 on) | remove them |
+| `mojo run` on a pipeline with dista tasks | refused: its workers are the binary started again | `mojo build`, then run it |
+| Rows built with `iceberg.batch` | the pipeline compiles iceberg, and its types aren't `morca.tables`' | `morca.tables.BatchBuilder` |
 | `ORCA_*` names in `hetzner.env` or a project | ignored or refused since morca 0.25.0 | `MORCA_*`; stored names (`orca/` secret IDs, `/etc/orca`) stay |
 | Building without `-I src` | `from lake import ...` isn't found | pass `-I src`, as the image's build does |
 | A step writes a dataset not in `writes=` | `morca.tables` refuses it | declare it in the `Step` |
@@ -365,6 +361,5 @@ the check, rollbacks, the beta stack and costs.
 | An app without `lake = true` reads tables | `load_dataset` fails: no `MORCA_WAREHOUSE` | set `lake = true` in its `[apps.<name>]` |
 | An image built on a GitHub arm64 runner without a CPU target | SIGILL (exit 132) on the CAX server | morca's `project-image.yml`, or `--target-cpu neoverse-n1` |
 | `RUN apt-get` in a stage `FROM` the runtime | no apt-get or bash there | install in a build stage, then copy |
-| `splitlines()` on tab-separated text | Mojo 1.2.0 also splits on `\t` | `split("\n")` |
 | `b.num_rows()` on a `RecordBatch` | `'Int' does not implement the '__call__' method` | `num_rows` is a field |
 | A `for` loop in a pixi task | `Unsupported reserved word` | put the loop in a script ([references/local.md](references/local.md#build)) |

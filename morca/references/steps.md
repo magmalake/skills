@@ -1,7 +1,7 @@
 # Steps and pipelines in full
 
 Everything `Step` and `Pipeline` take, as `src/morca/step.mojo` and
-`src/morca/pipeline.mojo` declare them in morca-mojo 0.30.0, and what a step
+`src/morca/pipeline.mojo` declare them in morca-mojo 0.57.0, and what a step
 can ask of morca while it runs.
 
 ## `Step`
@@ -23,7 +23,7 @@ What a step's input must be:
 
 | Step | Its input |
 |---|---|
-| first, mapped | the partition key: `Month`, `Day`, `Hour` or `Name` |
+| first, mapped | the partition key: `Month`, `Week`, `Day`, `Hour` or `Name` |
 | first, gather | `Seq` of the key: every partition of the run |
 | mapped, after a mapped step | that step's output |
 | gather, after a mapped step | `Seq` of that step's output, in run order |
@@ -52,7 +52,7 @@ A mapped step can't follow a gather step. Steps are listed in the
 Pipeline[
     name, *steps,
     tasks=NoTasks,                # Tasks[...] of the dista tasks its steps call
-    partitions=Monthly[],         # Monthly["2024-01"], Daily[...], Hourly[...], Keyed[ds, col]
+    partitions=Monthly[],         # Monthly["2024-01"], Weekly["2024-W01"], Daily[...], Hourly[...], Keyed[ds, col]
     schedule=NoSchedule,          # Cron["0 3 * * *"] or Cron[expr, "Europe/Berlin"]
     fire=Previous,                # a fire runs the partition before it; Current: the one it's in (`fills=` is the deprecated spelling)
     catchup=True,                 # False: after downtime, only the latest missed fire
@@ -62,7 +62,7 @@ Pipeline[
     max_retry_seconds=0,          # the backoff's ceiling
     sensor=False,                 # new snapshots of what it reads start runs
     keys_per_run=1,               # keys per backfill, fill or sensor run
-    workers=2,                    # workers per run on EC2 or Kubernetes (morca.toml overrides)
+    workers=2,                    # workers per run on EC2 or Kubernetes (morca.toml overrides; on a pool only morca.toml counts)
 ]
 ```
 
@@ -211,7 +211,7 @@ One key's failure is then the step's to log or raise: morca sees one step.
 
 ```text
 <pipeline> describe                                   the DAG, datasets and settings as JSON
-<pipeline> run --partitions KEY[..KEY][,...]          2024-01, 2024-01-01 or 2024-01-01T05
+<pipeline> run --partitions KEY[..KEY][,...]          2024-01, 2024-W05, 2024-01-01 or 2024-01-01T05
 <pipeline> run --partitions NAME[,...]|@all|@file:<path>   (keyed)
 <pipeline> resume <run> [--allow-new-code]
 <pipeline> status [<run> | --before <run>] [--status <s>,...]

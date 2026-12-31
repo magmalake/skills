@@ -10,7 +10,7 @@ TaskMany[A_, X, f: def(A_) thin raises -> Seq[X]]
 TaskWith[A_, X, R_, f: def(A_, Seq[X]) thin raises -> R_]
 ```
 
-CI builds this program against dista 0.5.1:
+CI builds this program against dista 0.11.0:
 
 ```mojo compile
 from dista import Runtime, Seq, TaskMany, TaskWith
@@ -49,6 +49,12 @@ def main() raises:
   half of its inputs' bytes; an all-to-all reducer's inputs are spread
   evenly, so it is placed as before.
 
-dista.mojo's `tests/test_shuffle.mojo` runs a whole group-by this way: 8 map tasks
+**For a whole group-by, use a flow's `Partition` and `Reduce`**
+([streams-and-flows.md](streams-and-flows.md#a-group-by)), which also reads an
+input again when a worker is lost before the reducers start. By hand,
+`rt.remote_many[T](arg, n, keep_on_worker=True)` keeps small pieces out of
+the head's memory.
+
+dista's `tests/test_shuffle.mojo` runs a group-by with these two tasks: 8 map tasks
 partition 20,000 rows each by key for 4 reducers, and the sums are checked
 against one process. `deploy/shuffle.mojo` is the benchmark version.

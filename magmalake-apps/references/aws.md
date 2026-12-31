@@ -1,6 +1,6 @@
 # Deploying to AWS with `morca aws`
 
-The older path, still in morca 0.30.0; magmalake's own stacks now run on
+The older path, still in morca 0.57.0; magmalake's own stacks now run on
 Hetzner ([hetzner.md](hetzner.md)). `morca aws` drives the `aws` and
 `docker` commands you already have, logged in with `aws login` or
 `AWS_PROFILE`:
@@ -34,17 +34,17 @@ Overview > Additional Info > Region, and create everything there.
 
 ## The steps
 
-1. `./build/morca aws up --email you@example.com --hostname orca.example.com
+1. `pixi run morca aws up --email you@example.com --hostname orca.example.com
    --console-hostname app.example.com`
-2. `./build/morca aws status` prints `PublicAddress`: an A record for each
+2. `pixi run morca aws status` prints `PublicAddress`: an A record for each
    hostname to it, **DNS only** on Cloudflare so Caddy can get
    certificates. `SslipUrl` works at once.
-3. Commit, then `./build/morca aws push`: builds `bin/` and `pipelines/`
+3. Commit, then `pixi run morca aws push`: builds `bin/` and `pipelines/`
    for linux-aarch64 on morca's runtime image and pushes it, tagged with the
    commit.
-4. `./build/morca aws register days`: moves the scheduler and UI to the
+4. `pixi run morca aws register days`: moves the scheduler and UI to the
    new image and registers each pipeline with the project's morca.toml.
-5. `./build/morca aws app console`: serves `bin/console` at the console
+5. `pixi run morca aws app console`: serves `bin/console` at the console
    hostname.
 
 Secrets go in Secrets Manager under `orca/` (`aws secretsmanager
